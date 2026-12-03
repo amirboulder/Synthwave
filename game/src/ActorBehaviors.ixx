@@ -925,8 +925,6 @@ export namespace Scripts {
 		}
 
 		
-		
-
 		std::optional<AreaAndCentroid> areaAndCentroidOpt = Utils::Phys::calculateAreaAndCentroid(supportHull);
 		std::optional<AreaAndCentroid> areaAndCentroidOptFootL = Utils::Phys::calculateAreaAndCentroid(supportHullFootL);
 		std::optional<AreaAndCentroid> areaAndCentroidOptFootR = Utils::Phys::calculateAreaAndCentroid(supportHullFootR);
@@ -991,8 +989,6 @@ export namespace Scripts {
 			balanceTarget = stanceTarget;
 			activeHull = &supportHullFootR;
 		}
-
-		
 
 		JPH::Vec3 relativeVelocity = ragdollInertia.comVelocity - supportVelocity;
 		relativeVelocity.SetY(0.0f);
@@ -1088,7 +1084,7 @@ export namespace Scripts {
 
 		float legsAngle = std::clamp(hipGain * hipCorrection.Dot(sideAxis), -maxhipLean, maxhipLean);
 
-
+		
 		if (numGroundContactsFootL > 0 ) {
 
 			JPH::Quat footLActualRotation = bi.GetRotation(footLBodyId);
@@ -1118,11 +1114,8 @@ export namespace Scripts {
 		if (numGroundContactsFootR > 0) {
 
 			JPH::SkeletonPose::JointState& ankleJointR = pose.GetJoint(jointIndices.ankleR);
-
 			JPH::Quat footRActualRotation = bi.GetRotation(footRBodyId);
-
 			JPH::Quat LowerLegRActualRotation = bi.GetRotation(lowerLegRBodyId);
-
 			JPH::Vec3 footRWorldUp = footRActualRotation * localUps.footR;
 
 			JPH::Vec3 lowerLegRWorldUp = bi.GetRotation(lowerLegRBodyId) * localUps.lowerLegR;
@@ -1168,7 +1161,7 @@ export namespace Scripts {
 		float footPitchR = std::atan2(footRUpLog.Dot(fwdAxis), footRUpLog.GetY()); // rad, toe/heel up
 
 
-
+		/*
 		LogInfo(LOG_APP,
 			"%s sp=%.2f cL=%d cR=%d hull=%zu loadR=%.2f | mAll=%.3f mR=%.3f | "
 			"desS=%.3f clS=%.3f clF=%.3f | ankS=%.3f ankF=%.3f ankA=%.3f | hipS=%.3f legs=%.3f | rollR=%.3f pitchR=%.3f",
@@ -1180,6 +1173,9 @@ export namespace Scripts {
 			ankleCorrection.Dot(sideAxis), ankleCorrection.Dot(fwdAxis), ankleAngle,
 			hipCorrection.Dot(sideAxis), legsAngle,
 			footRollR, footPitchR);
+
+		*/
+
 
 
 
@@ -1236,14 +1232,14 @@ export namespace Scripts {
 			const JPH::Vec3& b = supportHull[(i + 1) % supportHull.size()];
 			dr->DrawLine(a + lift, b + lift, hullColor);
 		}
+
 		// Centroid, and the CoM projected straight down to the same height
 		JPH::Vec3 comGround = ragdollInertia.com;
 		comGround.SetY(centroid.GetY());
-		dr->DrawMarker(centroid + lift, JPH::Color::sYellow, 0.1f);
-		dr->DrawMarker(comGround + lift, JPH::Color::sCyan, 0.1f);
-		dr->DrawLine(ragdollInertia.com, comGround, JPH::Color::sCyan);
-		// Where the controller is pushing
-		dr->DrawArrow(comGround + lift, comGround + lift + ankleCorrection, JPH::Color::sOrange, 0.05f);
+
+		dr->DrawMarker(balanceTarget + lift, JPH::Color::sYellow, 0.1f); // WHERE we want to push the COM to
+		dr->DrawMarker(comGround + lift, JPH::Color::sCyan, 0.1f); // WHERE it currently is
+		dr->DrawArrow(comGround + lift, comGround + lift + ankleCorrection, JPH::Color::sOrange, 0.05f); // Where the controller is pushing
 
 #endif
 
