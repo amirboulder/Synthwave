@@ -102,11 +102,32 @@ export struct RagdollLocalUps {
 export struct SupportHull {
 
 	std::vector<JPH::Vec3> hull;
+	std::vector<JPH::Vec3> hullFootL;
+	std::vector<JPH::Vec3> hullFootR;
 };
 
 export struct GroundContactPoints {
 
 	std::vector<JPH::Vec3> points;
+	std::vector<JPH::Vec3> pointsFootL;
+	std::vector<JPH::Vec3> pointsFootR;
+
+};
+
+
+export enum class GaitPhase {
+
+	DoubleSupport,
+	ShiftToL,
+	ShiftToR,
+	SingleSupportL,
+	SingleSupportR,
+};
+
+export struct GaitCycle {
+
+	GaitPhase phase;
+	float shiftProgress;
 
 };
 

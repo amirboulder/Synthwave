@@ -300,18 +300,21 @@ export struct PlayerSystems {
 
 			// Camera is inside the capsule; step out past its surface plus the ball's radius.
 			const float capsuleDiameter = player.bodyShape->GetInnerRadius() * 2;
-			const float ballRadius = 1.0f;
-			const float margin = 0.1f; //TODO should account for current speed
+			const float margin = 2.5f; //TODO should account for current speed
 
-			float spawnDist = capsuleDiameter + ballRadius + margin;
+			float spawnDist = capsuleDiameter + margin;
+
+			glm::vec3 spawnPos = (playerCamDir * spawnDist) + playerCamPos;
+
+			spawnPos.y = 3.5f;
 
 			std::string ballName = std::format("Robot {}", player.ballCounter);
 			player.ballCounter++; //Yes using ball counter here is incorrect but we don't care.
 
 			Transform ballTransform = {
-				.position = (playerCamDir * spawnDist) + playerCamPos,
+				.position = spawnPos,
 				.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
-				.scale = glm::vec3(ballRadius)
+				.scale = glm::vec3(1.0f)
 			};
 
 			flecs::entity parent = playerEnt.parent();
@@ -324,8 +327,8 @@ export struct PlayerSystems {
 
 			LogInfo(LOG_APP, "Spawned a robot %f", multiplier);
 
-			//EntityType entityType = EntityType::RagdollPD;
-			EntityType entityType = EntityType::RagdollCharacterController;
+			EntityType entityType = EntityType::RagdollPD;
+			//EntityType entityType = EntityType::RagdollCharacterController;
 
 			ecs.get_mut<EntityCreationQueue>()
 				.queue.emplace_back(ballName, parent, ballTransform, entityType);

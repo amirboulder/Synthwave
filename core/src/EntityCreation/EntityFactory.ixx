@@ -790,6 +790,7 @@ public:
 		entity.set<JPH::SkeletonPose>({ mPose });
 		entity.set<JoltAnimation>({ animationList.find("idle") }); //this can be relationship eventually once we want animation blending 
 		entity.set<JoltAnimationList>(std::move(animationList));
+		entity.set<GaitCycle>({});
 
 		return true;
 	}
@@ -880,7 +881,7 @@ public:
 		entity.set<JoltRagdoll>({ ragdoll });
 		entity.set<HumanoidJointIndices>(jointIndices.value());
 		entity.set<JoltPose>({ mPose, GLMVec3ToJPH(transform.position)});
-		entity.set<JoltAnimation>({ animationList.find("sprint")}); //this can be relationship eventually once we want animation blending 
+		entity.set<JoltAnimation>({ animationList.find("walk")}); //this can be relationship eventually once we want animation blending 
 		entity.set<JoltAnimationList>(std::move(animationList));
 
 		return true;

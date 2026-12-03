@@ -153,6 +153,12 @@ public:
 		ecs.component<MouseMovementState>().add(flecs::Singleton);
 		ecs.set<MouseMovementState>({});
 
+
+		/////
+		//Temp remove later
+		ecs.component<LiftFoot>().add(flecs::Singleton);
+		ecs.set<LiftFoot>({ false });
+
 		LogSuccess(LOG_APP, "InputManager Initialized");
 	}
 
@@ -257,6 +263,8 @@ public:
 			//TODO pollGamepad input.
 		}
 
+
+		
 
 	}
 
@@ -383,6 +391,17 @@ public:
 				state.occurred = false;
 			}
 		}
+
+		//////////////
+			//Temp remove later
+		if (keyStates[SDL_SCANCODE_G] ) {
+			ecs.set<LiftFoot>({ true });
+			//LogInfo(LOG_APP, "Lift foot  == true!!!");
+		}
+		else {
+			ecs.set<LiftFoot>({ false });
+		}
+		//////////
 	}
 
 	void handleInput(SDL_Event& sdlEvent) {

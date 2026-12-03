@@ -803,7 +803,19 @@ export namespace Scripts {
 		const std::vector<ContactData>& contactDataList = self.get<ContactDataList>().contacts;
 
 		std::vector<JPH::Vec3>& supportHull = self.get_mut<SupportHull>().hull;
+		std::vector<JPH::Vec3>& supportHullFootL = self.get_mut<SupportHull>().hullFootL;
+		std::vector<JPH::Vec3>& supportHullFootR = self.get_mut<SupportHull>().hullFootR;
+
 		std::vector<JPH::Vec3>& contactPoints = self.get_mut<GroundContactPoints>().points;
+		std::vector<JPH::Vec3>& contactPointsFootL = self.get_mut<GroundContactPoints>().pointsFootL;
+		std::vector<JPH::Vec3>& contactPointsFootR = self.get_mut<GroundContactPoints>().pointsFootR;
+
+		const bool& liftLeftFoot = ecs.get<LiftFoot>().lift;
+
+		//This is temporary and should eventually be governed by animation playback speed.
+		const float shiftDuration = timeStep * 30; // 0.5 secs using 1/60 as timeStep;
+
+		GaitCycle& gaitCycle = self.get_mut<GaitCycle>();
 
 		JPH::Vec3 gravity = physicsSystem.GetGravity();
 
@@ -845,7 +857,10 @@ export namespace Scripts {
 		JPH::Vec3 supportVelocity{};
 		size_t numValidContactsCounter{ 0 };
 
+
 		contactPoints.clear();
+		contactPointsFootL.clear();
+		contactPointsFootR.clear();
 		for (const ContactData& contactData : contactDataList) {
 
 			if (contactData.selfBodyID != footLBodyId && contactData.selfBodyID != footRBodyId) 
@@ -872,6 +887,15 @@ export namespace Scripts {
 
 				supportVelocity += contactData.otherLinearVelocity;
 				numValidContactsCounter++;
+
+				if (contactData.selfBodyID == footLBodyId) {
+
+					contactPointsFootL.emplace_back(contactData.contactPointsData.points[i]);
+				}
+				else{
+
+					contactPointsFootR.emplace_back(contactData.contactPointsData.points[i]);
+				}
 			}
 		}
 
@@ -882,10 +906,16 @@ export namespace Scripts {
 		groundNormalFootL = groundNormalFootL.NormalizedOr(JPH::Vec3::sZero());
 		groundNormalFootR = groundNormalFootR.NormalizedOr(JPH::Vec3::sZero());
 
-		supportHull = Utils::Phys::buildConvexHull(contactPoints);
+		supportHull.clear();
+		supportHullFootL.clear();
+		supportHullFootR.clear();
 
-		const flecs::world_info_t* info = ecs.get_info();
-		int64_t frame = info->frame_count_total;
+		supportHull = Utils::Phys::buildConvexHull(contactPoints);
+		supportHullFootL = Utils::Phys::buildConvexHull(contactPointsFootL);
+		supportHullFootR = Utils::Phys::buildConvexHull(contactPointsFootR);
+
+		//const flecs::world_info_t* info = ecs.get_info();
+		//int64_t frame = info->frame_count_total;
 
 		if (supportHull.size() == 0) {
 
@@ -894,8 +924,12 @@ export namespace Scripts {
 			return;
 		}
 
+		
+		
 
 		std::optional<AreaAndCentroid> areaAndCentroidOpt = Utils::Phys::calculateAreaAndCentroid(supportHull);
+		std::optional<AreaAndCentroid> areaAndCentroidOptFootL = Utils::Phys::calculateAreaAndCentroid(supportHullFootL);
+		std::optional<AreaAndCentroid> areaAndCentroidOptFootR = Utils::Phys::calculateAreaAndCentroid(supportHullFootR);
 
 		//somewhat redundant because we already checked for supportHull.size() == 0.
 		if (!areaAndCentroidOpt.has_value()) {
@@ -906,11 +940,65 @@ export namespace Scripts {
 		float supportHullArea = areaAndCentroidOpt.value().area;
 		JPH::Vec3 centroid = areaAndCentroidOpt.value().centroid;
 
+		JPH::Vec3 balanceTarget{};
+		JPH::Vec3 stanceTarget = centroid;
+
+		//Both feet down
+		if (numGroundContactsFootL > 0 && numGroundContactsFootR > 0) {
+			gaitCycle.phase = GaitPhase::DoubleSupport;
+		}
+
+		if (liftLeftFoot) {
+			gaitCycle.phase = GaitPhase::ShiftToR;
+
+			if (areaAndCentroidOptFootR.has_value()) {
+				stanceTarget = areaAndCentroidOptFootR.value().centroid;
+			}
+
+			gaitCycle.shiftProgress += timeStep / shiftDuration;
+			gaitCycle.shiftProgress = std::clamp(gaitCycle.shiftProgress, 0.0f, 1.0f);
+		}
+		else {
+
+			gaitCycle.shiftProgress -= timeStep / shiftDuration;
+			gaitCycle.shiftProgress = std::clamp(gaitCycle.shiftProgress, 0.0f, 1.0f);
+		}
+
+		std::vector<JPH::Vec3>* activeHull = nullptr;
+
+		if (gaitCycle.phase == GaitPhase::DoubleSupport) {
+
+			balanceTarget = centroid;
+			activeHull = &supportHull;
+		}
+		if (gaitCycle.phase == GaitPhase::ShiftToL) {
+
+			balanceTarget = centroid + gaitCycle.shiftProgress * (stanceTarget - centroid);
+			activeHull = &supportHull;
+		}
+		if (gaitCycle.phase == GaitPhase::ShiftToR) {
+
+			balanceTarget = centroid + gaitCycle.shiftProgress * (stanceTarget - centroid);
+			activeHull = &supportHull;
+		}
+		if (gaitCycle.phase == GaitPhase::SingleSupportL) {
+
+			balanceTarget = stanceTarget;
+			activeHull = &supportHullFootL;
+		}
+		if (gaitCycle.phase == GaitPhase::SingleSupportR) {
+
+			balanceTarget = stanceTarget;
+			activeHull = &supportHullFootR;
+		}
+
+		
+
 		JPH::Vec3 relativeVelocity = ragdollInertia.comVelocity - supportVelocity;
 		relativeVelocity.SetY(0.0f);
 
 
-		JPH::Vec3 comOffset = centroid - ragdollInertia.com;
+		JPH::Vec3 comOffset = balanceTarget - ragdollInertia.com;
 		comOffset.SetY(0.0f);
 
 		const float bodyMass = ragdollInertia.totalMass; //TODO DON'T calculate every frame 
@@ -923,10 +1011,11 @@ export namespace Scripts {
 		float velocityGain = positionGain * (1 / omegaNaught);
 
 		// Ankle authority differs per direction (rad). Starting values
-		const float maxLeanBackward = 0.25f; // body leaning forward -> pressure moves to the toes (long lever)
-		const float maxLeanForward = 0.12f;  // body leaning back    -> pressure moves to the heel (short lever)
-		const float maxLeanSide = 0.0f;     // pressure moves to the foot's side edge (shortest lever)
+		//const float maxLeanBackward = 0.25f; // body leaning forward -> pressure moves to the toes (long lever)
+		//const float maxLeanForward = 0.12f;  // body leaning back    -> pressure moves to the heel (short lever)
+		//const float maxLeanSide = 0.0f;     // pressure moves to the foot's side edge (shortest lever)
 
+		
 		float hipGain = 0.1f;
 		float maxhipLean = 0.5f;
 
@@ -939,8 +1028,9 @@ export namespace Scripts {
 		sideAxis = sideAxis.NormalizedOr(JPH::Vec3::sAxisX());
 		JPH::Vec3 fwdAxis = JPH::Vec3::sAxisY().Cross(sideAxis);
 
-		// XCoM = extrapolated center of mass
-		JPH::Vec3 XCoM = ragdollInertia.com + relativeVelocity / omegaNaught;
+		JPH::Vec3 XCoM = ragdollInertia.com + relativeVelocity / omegaNaught; // XCoM = extrapolated center of mass
+
+
 
 		float stabilityMargin = -FLT_MAX;
 		stabilityMargin = Utils::Phys::calculateStabilityMargin(supportHull, XCoM);
@@ -950,17 +1040,31 @@ export namespace Scripts {
 		JPH::Vec3 rawCorrection = positionGain * comOffset - velocityGain * relativeVelocity;
 
 		// Split into the ragdoll's axes and cap each direction separately
-		float corrFwd = rawCorrection.Dot(fwdAxis);   // > 0: CoM must move forward (body is leaning back)
-		float corrSide = rawCorrection.Dot(sideAxis); 
+		//float corrFwd = rawCorrection.Dot(fwdAxis);   
+		//float corrSide = rawCorrection.Dot(sideAxis); 
 
-		corrFwd = std::clamp(corrFwd, -maxLeanBackward, maxLeanForward);
+		//corrFwd = std::clamp(corrFwd, -maxLeanBackward, maxLeanForward);
 		//corrSide = std::clamp(corrSide, -maxLeanSide, maxLeanSide);
 
 		// Capped correction, back in world space
-		JPH::Vec3 correctionVector = corrFwd * fwdAxis; //removed corrSide and side axis from this 
+		//JPH::Vec3 correctionVectorForward = corrFwd * fwdAxis;
+		//JPH::Vec3 correctionVectorSide = corrSide * sideAxis;
 
-		JPH::Vec3 unmetCorrection = rawCorrection - correctionVector;
-		unmetCorrection.SetY(0.0f);
+		
+
+		const float centerOfPressureGain = 1.0f;
+		JPH::Vec3 desiredPosition = XCoM + centerOfPressureGain * (XCoM - balanceTarget);
+		JPH::Vec3 positionClamped = Utils::Phys::closestPointInHullXZ(*activeHull, desiredPosition);
+
+		float scale = positionGain / centerOfPressureGain;
+		JPH::Vec3 ankleCorrection = scale * (XCoM - positionClamped);
+		ankleCorrection.SetY(0.0f);
+		JPH::Vec3 hipCorrection = scale * (positionClamped - desiredPosition);
+		hipCorrection.SetY(0.0f);
+
+		//JPH::Vec3 unmetCorrectionForward = rawCorrection - correctionVectorForward;
+		//unmetCorrectionForward.SetY(0.0f);
+
 
 		// Share of body weight on each foot (lever rule), 0..1
 		float stanceWidth = (footPosR - footPosL).Dot(sideAxis);
@@ -975,18 +1079,17 @@ export namespace Scripts {
 		float ankleWeightR = std::min(2.0f * loadR, 1.0f);
 
 		//Turn the correction vector into a hinge
-		JPH::Vec3 axisWorld = JPH::Vec3::sAxisY().Cross(correctionVector).NormalizedOr(JPH::Vec3::sZero());
+		JPH::Vec3 axisWorld = JPH::Vec3::sAxisY().Cross(ankleCorrection).NormalizedOr(JPH::Vec3::sZero());
 
 		JPH::Vec3 hipAxisWorld = JPH::Vec3::sAxisY().Cross(fwdAxis).NormalizedOr(JPH::Vec3::sZero());
 
-		// correctionVector is already capped per axis; the remainder is what the ankles could not cover
-		float ankleAngle = correctionVector.Length();
-		float hipAngle = std::min(unmetCorrection.Length() * hipGain, maxhipLean);
+		float ankleAngle = ankleCorrection.Length();
+		float hipAngle = hipCorrection.Dot(fwdAxis);
 
-		float legsAngle = std::clamp(hipGain * corrSide, -maxhipLean, maxhipLean);
+		float legsAngle = std::clamp(hipGain * hipCorrection.Dot(sideAxis), -maxhipLean, maxhipLean);
 
 
-		if (numGroundContactsFootL > 0) {
+		if (numGroundContactsFootL > 0 ) {
 
 			JPH::Quat footLActualRotation = bi.GetRotation(footLBodyId);
 			JPH::Quat LowerLegLActualRotation = bi.GetRotation(lowerLegLBodyId);
@@ -1010,6 +1113,7 @@ export namespace Scripts {
 			ankleJointL.mRotation = desiredShinL.Conjugated() * footLDesired;
 		}
 
+		
 
 		if (numGroundContactsFootR > 0) {
 
@@ -1045,7 +1149,6 @@ export namespace Scripts {
 			//JPH::Vec3 axisHipsLocal = (rootRot.Conjugated() * hipAxisWorld).Normalized();
 			//JPH::SkeletonPose::JointState& hips = pose.GetJoint(jointIndices.hips);
 			//hips.mRotation = JPH::Quat::sRotation(axisHipsLocal, hipAngle) * hips.mRotation;
-
 		}
 		*/
 
@@ -1059,102 +1162,30 @@ export namespace Scripts {
 		upperLegL.mRotation = JPH::Quat::sRotation(axisHipsLocal, legsAngle) * upperLegL.mRotation;
 		upperLegR.mRotation = JPH::Quat::sRotation(axisHipsLocal, legsAngle) * upperLegR.mRotation;
 
-		/*
 		
-		// --- debug ---
-		JPH::Vec3 shinUpL = bi.GetRotation(lowerLegLBodyId) * localUps.lowerLegL;
-		JPH::Vec3 shinUpR = bi.GetRotation(lowerLegRBodyId) * localUps.lowerLegR;
-		JPH::Vec3 footUpL = bi.GetRotation(footLBodyId) * localUps.footL;
-		JPH::Vec3 footUpR = bi.GetRotation(footRBodyId) * localUps.footR;
+		JPH::Vec3 footRUpLog = bi.GetRotation(footRBodyId) * localUps.footR;
+		float footRollR = std::atan2(footRUpLog.Dot(sideAxis), footRUpLog.GetY()); // rad, foot on its side edge
+		float footPitchR = std::atan2(footRUpLog.Dot(fwdAxis), footRUpLog.GetY()); // rad, toe/heel up
 
-		// Signed tilt from vertical (rad). f > 0: toward the front. s > 0: toward the right foot.
-		float shinFwdL = std::atan2(shinUpL.Dot(fwdAxis), shinUpL.GetY());
-		float shinFwdR = std::atan2(shinUpR.Dot(fwdAxis), shinUpR.GetY());
-		float shinSideL = std::atan2(shinUpL.Dot(sideAxis), shinUpL.GetY());
-		float shinSideR = std::atan2(shinUpR.Dot(sideAxis), shinUpR.GetY());
 
-		// Foot roll: sideways tilt of the sole (rad). Non-zero means the foot is on an edge.
-		float footRollL = std::atan2(footUpL.Dot(sideAxis), footUpL.GetY());
-		float footRollR = std::atan2(footUpR.Dot(sideAxis), footUpR.GetY());
-
-		// Foot slide: sideways speed of each foot (m/s). Should be ~0 for a planted foot.
-		float footSlideL = bi.GetLinearVelocity(footLBodyId).Dot(sideAxis);
-		float footSlideR = bi.GetLinearVelocity(footRBodyId).Dot(sideAxis);
-
-		// Sideways position relative to the midpoint between the feet (m). > 0: toward the right foot.
-		// hips ~ com: the legs/pelvis carry the offset. hips << com: the upper body carries it.
-		JPH::Vec3 feetMid = 0.5f * (footPosL + footPosR);
-		float hipsSide = (rootPos - feetMid).Dot(sideAxis);
-		float comSide = (ragdollInertia.com - feetMid).Dot(sideAxis);
-
-		// Thigh sideways tilt from vertical (rad). s > 0: toward the right foot.
-		JPH::Vec3 thighUpL = bi.GetRotation(ragdoll->GetBodyID(jointIndices.upperLegL)) * localUps.upperLegL;
-		JPH::Vec3 thighUpR = bi.GetRotation(ragdoll->GetBodyID(jointIndices.upperLegR)) * localUps.upperLegR;
-		float thighSideL = std::atan2(thighUpL.Dot(sideAxis), thighUpL.GetY());
-		float thighSideR = std::atan2(thighUpR.Dot(sideAxis), thighUpR.GetY());
-
-		// Thigh forward tilt from vertical (rad). f > 0: toward the front.
-		float thighFwdL = std::atan2(thighUpL.Dot(fwdAxis), thighUpL.GetY());
-		float thighFwdR = std::atan2(thighUpR.Dot(fwdAxis), thighUpR.GetY());
-
-		// Pelvis roll (rad), from the line between the two thigh bodies. > 0: right hip higher than left.
-		JPH::Vec3 thighPosL = JPH::Vec3(bi.GetCenterOfMassPosition(ragdoll->GetBodyID(jointIndices.upperLegL)));
-		JPH::Vec3 thighPosR = JPH::Vec3(bi.GetCenterOfMassPosition(ragdoll->GetBodyID(jointIndices.upperLegR)));
-		JPH::Vec3 hipLine = thighPosR - thighPosL;
-		float pelvisRoll = std::atan2(hipLine.GetY(), hipLine.Dot(sideAxis));
-
-		// Ankle joint separation (m): foot-side anchor minus shin-side anchor. Should be ~0.
-// y < 0: the foot's anchor is below the shin's anchor (joint pulled apart vertically).
-		auto ankleGap = [&](int ankleBodyIndex) {
-			int idx = ragdoll->GetRagdollSettings()->GetConstraintIndexForBodyIndex(ankleBodyIndex);
-			if (idx < 0)
-				return JPH::Vec3::sZero();
-			const JPH::TwoBodyConstraint* c = ragdoll->GetConstraint(idx);
-			JPH::RVec3 anchor1 = bi.GetCenterOfMassTransform(c->GetBody1()->GetID()) * c->GetConstraintToBody1Matrix().GetTranslation();
-			JPH::RVec3 anchor2 = bi.GetCenterOfMassTransform(c->GetBody2()->GetID()) * c->GetConstraintToBody2Matrix().GetTranslation();
-			return JPH::Vec3(anchor2 - anchor1);
-		};
-		JPH::Vec3 ankleGapL = ankleGap(jointIndices.ankleL);
-		JPH::Vec3 ankleGapR = ankleGap(jointIndices.ankleR);
-
-		// Height of the left foot above the right foot (m). Should be ~0 on flat ground.
-		float footHeightDiff = footPosL.GetY() - footPosR.GetY();
-
-		// Per leg: straight-line distance and vertical distance from foot body to thigh body (m).
-		float legLengthL = (thighPosL - footPosL).Length();
-		float legLengthR = (thighPosR - footPosR).Length();
-		float legHeightL = thighPosL.GetY() - footPosL.GetY();
-		float legHeightR = thighPosR.GetY() - footPosR.GetY();
 
 		LogInfo(LOG_APP,
-			"pts %zu hull %zu (L%u R%u) | area %.3f width %.3f margin %.3f | off f %.3f s %.3f | vel f %.3f s %.3f | cmd f %.3f s %.3f | load L %.2f R %.2f | shinF L %.3f R %.3f | shinS L %.3f R %.3f | roll L %.3f R %.3f | slide L %.3f R %.3f | legs %.3f | midS hips %.3f com %.3f | thighS L %.3f R %.3f | thighF L %.3f R %.3f | pelvisRoll %.3f  | gap L %.3f (y %.3f) R %.3f (y %.3f)  | footDY %.3f | legLen L %.3f R %.3f | legH L %.3f R %.3f",
-			contactPoints.size(), supportHull.size(),
-			(unsigned)numGroundContactsFootL, (unsigned)numGroundContactsFootR,
-			supportHullArea, stanceWidth, stabilityMargin,
-			comOffset.Dot(fwdAxis), comOffset.Dot(sideAxis),
-			relativeVelocity.Dot(fwdAxis), relativeVelocity.Dot(sideAxis),
-			corrFwd, corrSide,
-			loadL, loadR,
-			shinFwdL, shinFwdR,
-			shinSideL, shinSideR,
-			footRollL, footRollR,
-			footSlideL, footSlideR,
-			legsAngle,
-			hipsSide, comSide,
-			thighSideL, thighSideR,
-			thighFwdL, thighFwdR,
-			pelvisRoll, ankleGapL.Length(), ankleGapL.GetY(),
-			ankleGapR.Length(), ankleGapR.GetY(), footHeightDiff,
-			legLengthL, legLengthR,
-			legHeightL, legHeightR);
-			
-			
-			*/
-		
-		
+			"%s sp=%.2f cL=%d cR=%d hull=%zu loadR=%.2f | mAll=%.3f mR=%.3f | "
+			"desS=%.3f clS=%.3f clF=%.3f | ankS=%.3f ankF=%.3f ankA=%.3f | hipS=%.3f legs=%.3f | rollR=%.3f pitchR=%.3f",
+			magic_enum::enum_name(gaitCycle.phase).data(), gaitCycle.shiftProgress,
+			(int)numGroundContactsFootL, (int)numGroundContactsFootR, activeHull->size(), loadR,
+			stabilityMargin, Utils::Phys::calculateStabilityMargin(supportHullFootR, XCoM),
+			(desiredPosition - XCoM).Dot(sideAxis),
+			(positionClamped - XCoM).Dot(sideAxis), (positionClamped - XCoM).Dot(fwdAxis),
+			ankleCorrection.Dot(sideAxis), ankleCorrection.Dot(fwdAxis), ankleAngle,
+			hipCorrection.Dot(sideAxis), legsAngle,
+			footRollR, footPitchR);
+
+
+
 		if (!ragdoll->IsActive()) {
 			//LogInfo(LOG_APP, "Ragdoll is sleeping!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-			//ragdoll->Activate();
+			ragdoll->Activate();
 		}
 
 
@@ -1173,29 +1204,6 @@ export namespace Scripts {
 
 			JPH::SwingTwistConstraint* ankle =
 				static_cast<JPH::SwingTwistConstraint*>(ragdoll->GetConstraint(i));
-
-			JPH::MotorSettings* motors[] = { &ankle->GetSwingMotorSettings(), &ankle->GetTwistMotorSettings() };
-
-			for (JPH::MotorSettings* motor : motors)
-			{
-				motor->mSpringSettings.mMode = JPH::ESpringMode::StiffnessAndDamping;
-				motor->mSpringSettings.mStiffness = ankleStiffness;
-				motor->mSpringSettings.mDamping = ankleDamping;
-				motor->SetTorqueLimit(ankleTorqueLimit);
-			}
-		}
-		*/
-
-
-		/*
-		for (auto ankleBody : ragdoll->g)
-		{
-			int constraintIdx = ragdollSettings->GetConstraintIndexForBodyIndex(ankleBody);
-			if (constraintIdx < 0)
-				continue;
-
-			JPH::SwingTwistConstraint* ankle =
-				static_cast<JPH::SwingTwistConstraint*>(ragdoll->GetConstraint(constraintIdx));
 
 			JPH::MotorSettings* motors[] = { &ankle->GetSwingMotorSettings(), &ankle->GetTwistMotorSettings() };
 
@@ -1235,7 +1243,7 @@ export namespace Scripts {
 		dr->DrawMarker(comGround + lift, JPH::Color::sCyan, 0.1f);
 		dr->DrawLine(ragdollInertia.com, comGround, JPH::Color::sCyan);
 		// Where the controller is pushing
-		dr->DrawArrow(comGround + lift, comGround + lift + correctionVector, JPH::Color::sOrange, 0.05f);
+		dr->DrawArrow(comGround + lift, comGround + lift + ankleCorrection, JPH::Color::sOrange, 0.05f);
 
 #endif
 

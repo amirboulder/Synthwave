@@ -294,7 +294,7 @@ struct Renderer {
 	bool createAndClaimGPUVulkan() {
 
 		//TODO debug mode should come from a config file
-		bool debugMode = true;
+		bool debugMode = false;
 
 		VkPhysicalDeviceFragmentShaderBarycentricFeaturesKHR baryFeatures = {};
 		baryFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADER_BARYCENTRIC_FEATURES_KHR;

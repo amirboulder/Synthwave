@@ -180,3 +180,9 @@ export struct HighlightedEntRef {
 // Added to a component's entity (not to game entities) to keep that component out of save files.
 // For runtime-only or derived data that the factory rebuilds on load.
 export struct DontSerialize {};
+
+
+export struct LiftFoot {
+
+	bool lift = false;
+};

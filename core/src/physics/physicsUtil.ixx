@@ -171,6 +171,32 @@ export namespace Utils::Phys {
 
     };
 
+    export JPH::Vec3 calculateClosestPointTolineSegment(const JPH::Vec3& a, const JPH::Vec3& b, const JPH::Vec3& p) {
+
+        constexpr float eps = 0.003f; // TODO maybe make this a global
+
+        JPH::Vec3 ab = b - a;
+        JPH::Vec3 ap = p - a;
+
+        ab.SetY(0.0f);
+        ap.SetY(0.0f);
+
+        float abLenSquared = ab.LengthSq();
+
+        //If the two points are the same return the first.
+        if (abLenSquared < eps * eps) {
+            return a;
+        }
+
+        float proj = ap.Dot(ab);
+
+        float d = proj / abLenSquared;
+
+        d = std::clamp(d, 0.0f, 1.0f);
+
+        return a + d * ab; //return closest point
+    }
+
     //From https://en.wikibooks.org/wiki/Algorithm_Implementation/Geometry/Convex_hull/Monotone_chain
     //Note: it will sort the callers vector!
     export std::vector<JPH::Vec3> buildConvexHull(std::vector<JPH::Vec3>& points) {
@@ -336,5 +362,49 @@ export namespace Utils::Phys {
         sumY /= hull.size();
 
         return AreaAndCentroid(JPH::Vec3(sumX, sumY, sumZ), std::abs(area));
+    }
+
+    export JPH::Vec3 closestPointInHullXZ(const std::vector<JPH::Vec3>& hull, const JPH::Vec3& point) {
+
+
+        size_t hullSize = hull.size();
+
+        //Not sure about this
+        if (hullSize == 0) {
+            return point;
+        }
+        if (hullSize == 1) {
+            return hull[0];
+        }
+        if (hullSize == 2) {
+
+            return calculateClosestPointTolineSegment(hull[0], hull[1], point);
+        }
+
+        if (calculateStabilityMargin(hull, point) >= 0) {
+
+            return point;
+        }
+
+        JPH::Vec3 closestPoint{};
+
+        float distance = FLT_MAX;
+
+        for (size_t i = 0; i < hull.size(); i++) {
+
+            size_t iPlusOne = (i + 1) % hull.size();
+
+            JPH::Vec3 closestPointInSegment = calculateClosestPointTolineSegment(hull[i], hull[iPlusOne], point);
+
+            float newDist = calculateDistanceXZ(closestPointInSegment, point);
+
+            if (newDist < distance) {
+
+                closestPoint = closestPointInSegment;
+                distance = newDist;
+            }
+        }
+
+        return closestPoint;
     }
 }
