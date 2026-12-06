@@ -127,7 +127,8 @@ export enum class GaitPhase {
 export struct GaitCycle {
 
 	GaitPhase phase;
-	float shiftProgress;
+	float shiftProgress { 0.0f };
+	float kneeBendProgress { 0.0f };
 
 };
 

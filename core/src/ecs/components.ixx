@@ -182,7 +182,9 @@ export struct HighlightedEntRef {
 export struct DontSerialize {};
 
 
-export struct LiftFoot {
-
-	bool lift = false;
-};
+export enum class ShiftWeight
+{
+	LEFT,
+	RIGHT,
+	NONE
+}; 

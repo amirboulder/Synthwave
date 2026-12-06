@@ -156,8 +156,8 @@ public:
 
 		/////
 		//Temp remove later
-		ecs.component<LiftFoot>().add(flecs::Singleton);
-		ecs.set<LiftFoot>({ false });
+		ecs.component<ShiftWeight>().add(flecs::Singleton);
+		ecs.set<ShiftWeight>({ ShiftWeight::NONE });
 
 		LogSuccess(LOG_APP, "InputManager Initialized");
 	}
@@ -394,12 +394,15 @@ public:
 
 		//////////////
 			//Temp remove later
-		if (keyStates[SDL_SCANCODE_G] ) {
-			ecs.set<LiftFoot>({ true });
+		if (keyStates[SDL_SCANCODE_RIGHT] ) {
+			ecs.set<ShiftWeight>({ ShiftWeight::RIGHT });
 			//LogInfo(LOG_APP, "Lift foot  == true!!!");
 		}
+		else if (keyStates[SDL_SCANCODE_LEFT]) {
+			ecs.set<ShiftWeight>({ ShiftWeight::LEFT });
+		}
 		else {
-			ecs.set<LiftFoot>({ false });
+			ecs.set<ShiftWeight>({ ShiftWeight::NONE });
 		}
 		//////////
 	}
