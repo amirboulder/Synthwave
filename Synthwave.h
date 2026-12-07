@@ -39,8 +39,6 @@ import Player;
 import InputManager;
 import InputComponents;
 
-import Registry;
-
 import Serialization;
 
 import Mesh;
@@ -56,6 +54,8 @@ import Material;
 import RenderUtil;
 
 import AiSystems;
+
+import GameplaySystems;
 
 import GameMain;
 

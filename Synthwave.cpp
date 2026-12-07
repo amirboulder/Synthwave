@@ -4,9 +4,7 @@ int main(int argc, char* argv[])
 {
 	bool running = true;
 
-	//TODO should come from a config file.
-	SDL_SetAppMetadata("Synthwave", "0.0.1", "SynthID");
-	float timeStep = 1.0f / 60.0f; 
+	SDL_SetAppMetadata("Synthwave", "0.0.1", "SynthID"); //TODO should come from a config file.
 
 	flecs::world ecs;
 
@@ -29,8 +27,6 @@ int main(int argc, char* argv[])
 	AssetLibrary assetLib(ecs);
 	AssetManager assetManager(ecs, assetLib.manifest);
 
-	Registrar registrar(ecs);
-
 	MenuSystem menuSys(ecs);
 
 	Serializer serializer(ecs);
@@ -40,6 +36,9 @@ int main(int argc, char* argv[])
 	StateManager stateManager(ecs, renderer, physics, serializer, menuSys, editor, time, running);
 
 	EntityCreator entityCreator(ecs);
+
+	GameplaySystems gameplay(ecs); // Engine level gameplay frameworks
+	ecs.import<GameModule>(); // All the game code gets imported here
 
 	stateManager.init();
 

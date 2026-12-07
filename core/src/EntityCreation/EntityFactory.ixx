@@ -702,8 +702,7 @@ public:
 		flecs::world& ecs,
 		const flecs::entity parent,
 		const std::string name,
-		const Transform transform,
-		entUpdateFn updateFunction) {
+		const Transform transform) {
 
 		if (!validateName(ecs, parent, name)) return false;
 		if (!validateTransform(transform, name.c_str())) return false;
@@ -744,7 +743,6 @@ public:
 			.add<DynamicEnt>()
 			.set<Transform>(transform)
 			.set<AnimationTime>({})
-			.emplace<ActorBehavior>(updateFunction)
 			.add<ContactDataList>()
 			.child_of(parent);
 

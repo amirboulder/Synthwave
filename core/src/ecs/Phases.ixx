@@ -8,6 +8,7 @@ export module Phases;
 export struct InputPhase {};
 export struct PhysicsPhase {};
 export struct AIPhase {};
+export struct GameplayPhase {};
 export struct PlayerPhase {};
 export struct TransformPropagationPhase {};
 export struct RenderPhase {};
@@ -15,6 +16,7 @@ export struct RenderPhase {};
 struct InputPhaseDependency {};
 struct PhysicsPhaseDependency {};
 struct AIPhaseDependency {};
+struct GameplayPhaseDependency {};
 struct PlayerPhaseDependency {};
 struct TransformPropagationPhaseDependency {};
 struct RenderPhaseDependency {};
@@ -38,8 +40,11 @@ export struct Phases {
 		flecs::entity aiPhaseDependency = ecs.entity<AIPhaseDependency>()
 			.depends_on(physicsPhaseDependency);
 
-		flecs::entity playerPhaseDependency = ecs.entity<PlayerPhaseDependency>()
+		flecs::entity gameplayDependency = ecs.entity<GameplayPhaseDependency>()
 			.depends_on(aiPhaseDependency);
+
+		flecs::entity playerPhaseDependency = ecs.entity<PlayerPhaseDependency>()
+			.depends_on(gameplayDependency);
 
 		flecs::entity transformPropPhaseDependency = ecs.entity<TransformPropagationPhaseDependency>()
 			.depends_on(playerPhaseDependency);
@@ -49,7 +54,7 @@ export struct Phases {
 
 		ecs.entity(flecs::PostFrame).depends_on(renderPhaseDependency);
 
-
+		/////////////////////////////////////////////////////////////////////////
 
 		flecs::entity inputPhase = ecs.entity<InputPhase>()
 			.add(flecs::Phase)
@@ -62,6 +67,10 @@ export struct Phases {
 		flecs::entity aiPhase = ecs.entity<AIPhase>()
 			.add(flecs::Phase)
 			.depends_on(aiPhaseDependency);
+
+		flecs::entity gameplayPhase = ecs.entity<GameplayPhase>()
+			.add(flecs::Phase)
+			.depends_on(gameplayDependency);
 
 		flecs::entity playerPhase = ecs.entity<PlayerPhase>()
 			.add(flecs::Phase)
@@ -76,8 +85,8 @@ export struct Phases {
 			.depends_on(renderPhaseDependency);
 
 
-		//disable gameplay phases before game starts
-		disableGameplayPhases(ecs);
+		//disable game phases before game starts
+		disableGamePhases(ecs);
 
 		
 		// Disable most the default phases so we don't see them when printing systems
@@ -95,18 +104,21 @@ export struct Phases {
 	}
 
 
-	//TODO maybe we should check if the phases exist before letting people disable them ???
-	static void disableGameplayPhases(flecs::world& ecs) {
+	//This is how we pause the game ... for now.
+	static void disableGamePhases(flecs::world& ecs) {
 
 		ecs.entity<PhysicsPhase>().disable();
 		ecs.entity<AIPhase>().disable();
+		ecs.entity<GameplayPhase>().disable();
 		ecs.entity<PlayerPhase>().disable();
 	}
 
-	static void enableGameplayPhases(flecs::world& ecs) {
+	//This is how we pause the game ... for now.
+	static void enableGamePhases(flecs::world& ecs) {
 
 		ecs.entity<PhysicsPhase>().enable();
 		ecs.entity<AIPhase>().enable();
+		ecs.entity<GameplayPhase>().enable();
 		ecs.entity<PlayerPhase>().enable();
 	}
 

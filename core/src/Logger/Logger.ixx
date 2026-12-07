@@ -27,9 +27,12 @@ export typedef enum {
 	LOG_INPUT = SDL_LOG_CATEGORY_INPUT,
 	LOG_TEST = SDL_LOG_CATEGORY_TEST,
 	LOG_GPU = SDL_LOG_CATEGORY_GPU,
-	LOG_PHYSICS = SDL_LOG_CATEGORY_CUSTOM,
+	LOG_PHYSICS = SDL_LOG_CATEGORY_CUSTOM, 
     LOG_AI = SDL_LOG_CATEGORY_CUSTOM + 1,
-    LOG_ECS = SDL_LOG_CATEGORY_CUSTOM + 2,
+    LOG_Gameplay = SDL_LOG_CATEGORY_CUSTOM + 2,
+    LOG_ECS = SDL_LOG_CATEGORY_CUSTOM + 3,
+
+    LOG_COUNT = SDL_LOG_CATEGORY_CUSTOM + 4
 } LogCategory;
 
 
@@ -39,17 +42,14 @@ public:
 
     Logger() {
 
-       SDL_SetLogPriority(LOG_ERR, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_SYS, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_AUDIO, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_VIDEO, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_RENDER, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_INPUT, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_TEST, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_GPU, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_PHYSICS, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_AI, SDL_LOG_PRIORITY_INFO);
-       SDL_SetLogPriority(LOG_ECS, SDL_LOG_PRIORITY_INFO);
+        // SDL_LOG_CATEGORY_CUSTOM = 19 so we're also setting all of SDL_LOG_CATEGORY_RESERVED to SDL_LOG_PRIORITY_INFO.
+        for (int i = 0; i < static_cast<int>(LogCategory::LOG_COUNT); ++i) {
+            LogCategory category = static_cast<LogCategory>(i);
+
+            SDL_SetLogPriority(category, SDL_LOG_PRIORITY_INFO);
+        }
+
+
     }
 
 };

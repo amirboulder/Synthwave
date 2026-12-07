@@ -30,17 +30,13 @@ import EntityCreator;
 import Util;
 
 import Phases;
-import Registry;
-
 	
 export struct PlayerSystems {
 
 
 	PlayerSystems(flecs::world& ecs) {
 
-		//Create PlayerSystems module which will later be imported by Registry
-		// must be first
-		ecs.module<PlayerSystems>("PlayerSystems"); 
+		ecs.module<PlayerSystems>("PlayerSystems"); // imported by gameplay systems.
 
 		flecs::system playerUpdateSys = ecs.system<Player>("PlayerUpdateSys")
 			.kind<PlayerPhase>()
@@ -333,8 +329,5 @@ export struct PlayerSystems {
 			ecs.get_mut<EntityCreationQueue>()
 				.queue.emplace_back(ballName, parent, ballTransform, entityType);
 		}
-
 	}
 };
-
-const RegisterModule<PlayerSystems> registerPlayerSystems;

@@ -449,8 +449,7 @@ public:
 						EntityFactory::createRagdollEntityPD(ecs,
 							s_state.contextEntity,
 							s_state.childNameBuffer,
-							buildChildTransform(),
-							Scripts::updateRagdollPD);
+							buildChildTransform());
 
 						break;
 

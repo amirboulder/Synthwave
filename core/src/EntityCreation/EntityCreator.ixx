@@ -12,7 +12,10 @@ import Components;
 import GraphicsComponents;
 import PhysicsComponents;
 import EntityFactory;
-import ActorBehaviors;
+
+// ActorBehaviors is game code so having it here breaks the engine and game code separation.
+// TODO find a way around this.
+import ActorBehaviors; 
 
 export struct EntityCreationCommand {
 
@@ -106,7 +109,7 @@ public:
 					EntityFactory::createRagdollCharacterControllerEntity(ecs, command.entityParent, command.entityName, command.transform, Scripts::updateRagdollMotor);
 					break;
 				case EntityType::RagdollPD:
-					EntityFactory::createRagdollEntityPD(ecs, command.entityParent, command.entityName, command.transform, Scripts::updateRagdollPD);
+					EntityFactory::createRagdollEntityPD(ecs, command.entityParent, command.entityName, command.transform);
 					break;
 				case EntityType::BuiltRagdoll:
 					break;

@@ -236,7 +236,7 @@ public:
 		ecs.set<GameLoadedState>({ GameLoadedState::Loaded });
 		ecs.set<CameraState>({ CameraState::PLAYER });
 
-		Phases::enableGameplayPhases(ecs);
+		Phases::enableGamePhases(ecs);
 
 		LogSuccess(LOG_APP, "🚀 Game started");
 	}
@@ -377,7 +377,7 @@ public:
 			switch (newState) {
 			case PlayState::PLAY:
 
-				Phases::enableGameplayPhases(ecs);
+				Phases::enableGamePhases(ecs);
 
 				util::flushMouseMovement();
 				SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "PlayState::play");
@@ -386,7 +386,7 @@ public:
 				break;
 			case PlayState::PAUSE:
 
-				Phases::disableGameplayPhases(ecs);
+				Phases::disableGamePhases(ecs);
 				
 				SDL_SetWindowRelativeMouseMode(renderContext.window, false);
 				SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "PlayState::pause");
