@@ -11,7 +11,7 @@ using namespace JPH;
 
 // This class is a part of the renderer because the call to draw all needs to happen
 // when a renderPass is active in the renderer so its called by the renderer.draw all
-// The batch creation happens at the same rate as physics updates as anything more than that would be a waste
+// The batch creation happens at the same rate as ecs.progress() which keeps it in sync with physics and the rest of render batch creation.
 class fisiksDebugRenderer : public JPH::DebugRenderer
 {
 
@@ -42,22 +42,22 @@ public:
 
 	flecs::world& ecs;
 
-	SDL_GPUGraphicsPipeline* pipelineMain = NULL;
-	SDL_GPUGraphicsPipeline* pipelineLine = NULL;
+	SDL_GPUGraphicsPipeline* pipelineMain{ nullptr };
+	SDL_GPUGraphicsPipeline* pipelineLine{ nullptr };
 
-	SDL_GPUBuffer* lineVertexBuffer = NULL;
-	bool lineBatchReady = false;
+	SDL_GPUBuffer* lineVertexBuffer{ nullptr };
+	uint32_t lineVertexCount{};
 
-	SDL_GPURenderPass* renderPass = NULL;
+	SDL_GPURenderPass* renderPass{ nullptr };
 
 	BodyManager::DrawSettings drawSettings;
 
-	glm::mat4 view;
-	glm::mat4 proj;
+	glm::mat4 view{};
+	glm::mat4 proj{};
 
-	vector<JPH::Ref<BatchImpl>> batches;
-	vector<glm::mat4> modelMatrices;
-	vector<LineVertex> lines;
+	vector<JPH::Ref<BatchImpl>> batches{};
+	vector<glm::mat4> modelMatrices{};
+	vector<LineVertex> lines{};
 
 	fisiksDebugRenderer(flecs::world& ecs)
 		: ecs(ecs)
@@ -189,6 +189,8 @@ public:
 		const RenderContext& renderContext = ecs.get<RenderContext>();
 
 		if (lines.size() == 0) {
+
+			lineVertexCount = 0;
 			return true;
 		}
 
@@ -208,7 +210,7 @@ public:
 		);
 
 		
-		lineBatchReady = true;
+		lineVertexCount = lines.size();
 
 		lines.clear();
 
@@ -267,7 +269,6 @@ public:
 
 			auto batch = batches[i];
 
-
 			SDL_GPUBufferBinding vertexBufferBinding = {};
 			vertexBufferBinding.buffer = batch->vertexBuffer;
 			vertexBufferBinding.offset = 0;
@@ -292,7 +293,7 @@ public:
 		}
 
 
-		if (lineBatchReady) {
+		if (lineVertexCount) {
 
 			SDL_BindGPUGraphicsPipeline(renderPass, pipelineLine);
 
@@ -301,7 +302,7 @@ public:
 			vertexBufferBinding.offset = 0;
 			SDL_BindGPUVertexBuffers(renderPass, 0, &vertexBufferBinding, 1);
 
-			SDL_DrawGPUPrimitives(renderPass, lines.size(), 1, 0, 0);
+			SDL_DrawGPUPrimitives(renderPass, lineVertexCount, 1, 0, 0);
 		}
 		
 

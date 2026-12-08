@@ -76,45 +76,20 @@ public:
             .build();
     }
 
-    //TODO make sure everything is unloaded
+    //deletes the entity with Game component which will recursively delete everything else.
+	// Every Game entity is assumed to be a child of Game entity.
+	//Physics bodies are removed via on_remove hooks
 	void unload() {
-		JPH::PhysicsSystem& physicsSystem = ecs.get<PhysicsSystemRef>().physicsSystem;
-		JPH::BodyInterface& bodyInterface = physicsSystem.GetBodyInterface();
+		
+		ecs.set<PlayerRef>({ flecs::entity::null() });
+		ecs.set<PlayerCamRef>({ flecs::entity::null() });
 
-		// We must collect entities to delete first then delete them outside the query for two reasons
-		// 1. Normally the table is locked during iteration so this would cause an error unless its run as a part of a system which will defer table modifications
-		// 2. This may be called from a defer_suspend() block such as when load game is called from pause menu. which will cause an error if we delete while iterating
+		
+		int32_t count = ecs.count<Game>();
+		if(count>1)
+			LogError(LOG_APP, "While unloading game I found %u entities with Game component! this violates the assumption that THERE CAN ONLY BE ONE! FIX IT! I'm deleting all of them anyways!", count);
 
-		std::vector<flecs::entity> entitiesToDelete;
-
-		// Build a fresh query on each unload to avoid stale cache
-		activeGameQuery = ecs.query_builder()
-			.with<Game>()
-			.term_at(0).self()
-			.cascade(flecs::ChildOf)
-			.build();
-
-		activeGameQuery.each([&](flecs::entity e) {
-			if (e.is_alive()) {
-				if (e.has<JPH::BodyID>()) {
-					const JPH::BodyID bodyID = e.get<JPH::BodyID>();
-
-					if (bodyInterface.IsAdded(bodyID))
-						bodyInterface.RemoveBody(bodyID);
-					bodyInterface.DestroyBody(bodyID);
-				}
-				if (e.has<Player>()) {
-					ecs.set<PlayerRef>({ flecs::entity::null() });
-					ecs.set<PlayerCamRef>({ flecs::entity::null() });
-				}
-				entitiesToDelete.push_back(e);
-			}
-		});
-
-		// Now delete all entities after the query iteration is complete
-		for (flecs::entity e : entitiesToDelete) {
-			e.destruct();
-		}
+		ecs.delete_with<Game>();
 
 		gameLoaded = false;
 	}

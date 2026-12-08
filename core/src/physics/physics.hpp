@@ -509,6 +509,7 @@ public:
 
 	void init() {
 
+		registerHooks();
 		registerComponents();
 		registerSystems();
 
@@ -530,6 +531,112 @@ public:
 		ecs.component<PhysicsSystemRef>("PhysicsSystemRef");
 		ecs.emplace<PhysicsSystemRef>(physicsSystem);
 
+	}
+
+	//Even though we have the clear function that removes everything the on_remove hook on components are still needed
+	// for when components are removed from entities such as when editing a level or during gameplay.
+	void registerHooks() {
+
+		BodyIdComponentHooks();
+		joltRagdollComponentHooks();
+		physicsConstraintComponentHooks();
+		joltCharacterComponentHooks();
+		joltRagdollFilterComponentHooks();
+
+	}
+
+
+	void BodyIdComponentHooks() {
+
+		ecs.component<JPH::BodyID>()
+			.on_remove([this](flecs::entity e, JPH::BodyID& id) {
+
+			if (id.IsInvalid())
+				return;
+
+			//Physics Bodies don't keep track which constraints operate on them but constraints keep track of their attached bodies through pointers instead of body IDs.
+			// This means that if you delete a body but not the attached constraints then you have a dangling pointer and it will crash. https://github.com/jrouwe/JoltPhysics/discussions/519#discussioncomment-5791635
+			if (e.has<PhysicsConstraint>())
+				e.remove<PhysicsConstraint>();
+
+			if (bodyInterface.IsAdded(id))
+				bodyInterface.RemoveBody(id);
+			bodyInterface.DestroyBody(id);
+			
+		});
+	}
+
+
+	void joltRagdollComponentHooks() {
+
+		ecs.component<JoltRagdoll>()
+			.on_remove([this](flecs::entity e, JoltRagdoll& ragdoll) {
+
+			//See the comment about Physics Bodies
+			//This is needed here because if a constraint is removed from one of ragdolls bodies it will not hit the on_remove hook for bodyID. 
+			if (e.has<PhysicsConstraint>())
+				e.remove<PhysicsConstraint>();
+
+			if (!ragdoll.ragdollPtr)
+				return;
+
+			ragdoll.ragdollPtr->RemoveFromPhysicsSystem();
+
+			delete ragdoll.ragdollPtr;
+			ragdoll.ragdollPtr = nullptr;
+
+		});
+	}
+
+	void physicsConstraintComponentHooks() {
+
+		ecs.component<PhysicsConstraint>()
+			.on_remove([this](flecs::entity e, PhysicsConstraint& physicsConstraint) {
+
+			if (!physicsConstraint.constraint)
+				return;
+
+			physicsSystem.RemoveConstraint(physicsConstraint.constraint);
+
+			physicsConstraint.constraint = nullptr;
+		});
+	}
+
+
+	//TODO fix the body leaking here.
+	void joltCharacterComponentHooks() {
+
+		ecs.component<JoltCharacter>()
+			.on_remove([this](flecs::entity e, JoltCharacter& joltCharacter) {
+
+			if (!joltCharacter.characterPtr)
+				return;
+
+			// See the comment about Physics Bodies
+			//This is needed here because if a constraint is removed from characterController body it will not hit the on_remove hook for bodyID.
+			if (e.has<PhysicsConstraint>())
+				e.remove<PhysicsConstraint>();
+
+			joltCharacter.characterPtr->RemoveFromPhysicsSystem();
+
+			joltCharacter.characterPtr = nullptr;
+		});
+	}
+
+	void joltRagdollFilterComponentHooks() {
+
+		ecs.component<JoltRagdollFilter>()
+			.on_remove([this](flecs::entity e, JoltRagdollFilter& joltRagdollFilter) {
+
+			if (!joltRagdollFilter.filter)
+				return;
+
+			joltRagdollFilter.filter->Clear();
+
+			delete joltRagdollFilter.filter;
+
+			joltRagdollFilter.filter = nullptr;
+		});
 	}
 
 	
@@ -635,6 +742,29 @@ public:
 		});
 	}
 
+
+	
+	//Clears all physics objects from the simulation.
+	//taken from https://github.com/jrouwe/JoltPhysics/discussions/2150#discussioncomment-18784865
+	void clear() {
+
+		// Constraints first, since they point at bodies
+		Array<Ref<Constraint>> constraints = physicsSystem.GetConstraints();
+		for (Constraint* c : constraints)
+			physicsSystem.RemoveConstraint(c);
+		constraints.clear(); // drops the last refs so they're freed (unless you hold your own)
+
+		// GetBodies returns every body, including ones that were created but never added
+		Array<BodyID> ids, added;
+		physicsSystem.GetBodies(ids);
+		for (const BodyID& id : ids)
+			if (bodyInterface.IsAdded(id))
+				added.push_back(id);
+		if (!added.empty())
+			bodyInterface.RemoveBodies(added.data(), (int)added.size());
+		if (!ids.empty())
+			bodyInterface.DestroyBodies(ids.data(), (int)ids.size());
+	}
 
 
 

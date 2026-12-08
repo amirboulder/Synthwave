@@ -1022,7 +1022,7 @@ struct Renderer {
 		flecs::system createPhysicsBatchesSys = ecs.system<fisiksDebugRenderer>("CreatePhysicsBatchesSys")
 			//.with<fisiksDebugRenderer>()
 			.term_at(0).src<fisiksDebugRenderer>()
-			.kind<PhysicsPhase>()
+			.kind<RenderPhase>()
 			.each([&](fisiksDebugRenderer& fisiksRenderer) {
 
 			//Clear all the old data

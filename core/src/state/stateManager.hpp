@@ -902,7 +902,7 @@ public:
 		ecs.set<GameLoadedState>({ GameLoadedState::NotLoaded });
 	}
 
-	// Prints all active system seperated by the phase they belong to.
+	// Prints all active system separated by the phase they belong to.
 	void printAllActiveSystem() {
 
 		
