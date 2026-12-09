@@ -45,52 +45,6 @@ struct PipelineBatch {
 	uint32_t drawCommandCount;
 };
 
-//TODO move to its own file.
-struct GrowableGPUBuffer {
-	SDL_GPUBuffer* buffer = nullptr;
-	size_t capacity = 0;      // bytes currently allocated on GPU
-
-	// Uploads data, reallocating only if needed
-	void upload(SDL_GPUDevice* device, const void* data, size_t size, Uint32 usage) {
-		if (size > capacity) {
-			if (buffer) SDL_ReleaseGPUBuffer(device, buffer);
-
-			// Grow with headroom (e.g. 1.5x) to reduce future reallocations
-			capacity = size + size / 2;
-			LogWarn(LOG_RENDER, "GrowableGPUBuffer has grown to new capacity %d", capacity);
-
-			SDL_GPUBufferCreateInfo info = {};
-			info.usage = usage;
-			info.size = (Uint32)capacity;
-			buffer = SDL_CreateGPUBuffer(device, &info);
-		}
-
-		// Reuse existing transfer buffer or create one per upload
-		// (see batched upload note below)
-		SDL_GPUTransferBufferCreateInfo transferInfo = {};
-		transferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-		transferInfo.size = (Uint32)size;
-		SDL_GPUTransferBuffer* transferBuffer = SDL_CreateGPUTransferBuffer(device, &transferInfo);
-
-		void* mapped = SDL_MapGPUTransferBuffer(device, transferBuffer, false);
-		memcpy(mapped, data, size);
-		SDL_UnmapGPUTransferBuffer(device, transferBuffer);
-
-		SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
-		SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(cmd);
-		SDL_GPUTransferBufferLocation src = { transferBuffer, 0 };
-		SDL_GPUBufferRegion dst = { buffer, 0, (Uint32)size };
-		SDL_UploadToGPUBuffer(pass, &src, &dst, false);
-		SDL_EndGPUCopyPass(pass);
-		SDL_SubmitGPUCommandBuffer(cmd);
-		SDL_ReleaseGPUTransferBuffer(device, transferBuffer);
-	}
-
-	void release(SDL_GPUDevice* device) {
-		if (buffer) { SDL_ReleaseGPUBuffer(device, buffer); buffer = nullptr; capacity = 0; }
-	}
-};
-
 
 struct LightDataUniform {
 	glm::vec3 ambientColor = glm::vec3(1.0f, 0.96f, 0.88f);
@@ -104,26 +58,26 @@ struct LightBatch {
 	std::vector<DirectionalLight> directionalLights;
 	std::vector<PointLight>       pointLights;
 
-	GrowableGPUBuffer directionalBuffer;
-	GrowableGPUBuffer pointBuffer;
+	GrowableGPUBuffer directionalBuffer{ "DirectionalLights", SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ };
+	GrowableGPUBuffer pointBuffer{ "PointLights", SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ };
 
 	uint32_t numDirectional = 0;
 	uint32_t numPoint = 0;
 
-	GrowableGPUBuffer dummyBufferDir;
-	GrowableGPUBuffer dummyBufferPoint;
-
 	//This is needed because in  SDL_GPU you cannot bind a null buffer, it will error.
 	// You need something valid in the slot.
-	void initDummyBuffers(flecs::world& ecs) {
+
+	bool init(flecs::world& ecs) {
 
 		const RenderContext& renderContext = ecs.get<RenderContext>();
 
-		DirectionalLight directionalDummy{};
-		dummyBufferDir.upload(renderContext.device, &directionalDummy, sizeof(directionalDummy), SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+		//We're just reserving here so SDL_GPU does not complain about binding an empty buffer
+		if(!directionalBuffer.grow(renderContext.device, 1 * sizeof(DirectionalLight)))
+			return false;
+		if (!pointBuffer.grow(renderContext.device, 10 * sizeof(PointLight)))
+			return false;
 
-		DirectionalLight pointDummy{};
-		dummyBufferPoint.upload(renderContext.device, &pointDummy, sizeof(pointDummy), SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+		return true;
 	}
 };
 
@@ -164,11 +118,11 @@ struct Renderer {
 	std::vector<SDL_GPUIndexedIndirectDrawCommand> drawCommands;//Instanced list of drawCommands
 	std::vector<Material> materialDatas;
 
+	GrowableGPUBuffer perMeshDataBuffer{"Meshes", SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ };
+	GrowableGPUBuffer perSubMeshDataBuffer{"SubMeshes", SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ };
+	GrowableGPUBuffer allMaterialsBuffer{"Materials", SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ };
+	GrowableGPUBuffer drawCommandsBuffer{"DrawCommands", SDL_GPU_BUFFERUSAGE_INDIRECT };
 
-	GrowableGPUBuffer perMeshDataBuffer;
-	GrowableGPUBuffer perSubMeshDataBuffer;
-	GrowableGPUBuffer allMaterialsBuffer;
-	GrowableGPUBuffer drawCommandBuffer;
 	uint32_t numDrawCalls = 0 ;
 
 	LightBatch lightBatch;
@@ -195,7 +149,7 @@ struct Renderer {
 	{
 
 		createComponents();
-
+		 
 		loadConfig();
 
 		createWindow();
@@ -226,7 +180,9 @@ struct Renderer {
 		overlay.init();
 
 		//needed so SDL_GPU don't complain about empty buffer being uploaded
-		lightBatch.initDummyBuffers(ecs);
+		if(!lightBatch.init(ecs))
+			LogError(LOG_RENDER, "lightBatch failed to initialize! This should be a fatal error but its not!");
+
 
 		LogSuccess(LOG_RENDER, "Renderer SubSystems Initialized");
 	}
@@ -772,25 +728,21 @@ struct Renderer {
 			//upload everything to gpu
 			if (!perMeshData.empty()){
 
-				perMeshDataBuffer.upload(renderContext.device,
+				perMeshDataBuffer.uploadToGPU(renderContext.device,
 					perMeshData.data(),
-					perMeshData.size() * sizeof(GPUPerMeshData),
-					SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+					perMeshData.size() * sizeof(GPUPerMeshData));
 
-				perSubMeshDataBuffer.upload(renderContext.device,
+				perSubMeshDataBuffer.uploadToGPU(renderContext.device,
 					perSubMeshData.data(),
-					perSubMeshData.size() * sizeof(GPUPerSubMeshData),
-					SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+					perSubMeshData.size() * sizeof(GPUPerSubMeshData));
 
-				allMaterialsBuffer.upload(renderContext.device,
+				allMaterialsBuffer.uploadToGPU(renderContext.device,
 					materialDatas.data(),
-					materialDatas.size() * sizeof(Material),
-					SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+					materialDatas.size() * sizeof(Material));
 
-				drawCommandBuffer.upload(renderContext.device,
+				drawCommandsBuffer.uploadToGPU(renderContext.device,
 					drawCommands.data(),
-					drawCommands.size() * sizeof(SDL_GPUIndexedIndirectDrawCommand),
-					SDL_GPU_BUFFERUSAGE_INDIRECT);
+					drawCommands.size() * sizeof(SDL_GPUIndexedIndirectDrawCommand));
 			}
 
 			});
@@ -893,20 +845,16 @@ struct Renderer {
 
 		// Upload — no-ops if vectors are empty, no realloc if count didn't grow
 		if (lightBatch.numDirectional > 0) {
-			lightBatch.directionalBuffer.upload(
+			lightBatch.directionalBuffer.uploadToGPU(
 				renderContext.device,
 				lightBatch.directionalLights.data(),
-				lightBatch.numDirectional * sizeof(DirectionalLight),
-				SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
-			);
+				lightBatch.numDirectional * sizeof(DirectionalLight));
 		}
 		if (lightBatch.numPoint > 0) {
-			lightBatch.pointBuffer.upload(
+			lightBatch.pointBuffer.uploadToGPU(
 				renderContext.device,
 				lightBatch.pointLights.data(),
-				lightBatch.numPoint * sizeof(PointLight),
-				SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
-			);
+				lightBatch.numPoint * sizeof(PointLight));
 		}
 
 	}
@@ -957,24 +905,12 @@ struct Renderer {
 		//Separate binding set for Samplers StorageBuffers so they both start binding at slot 0
 		SDL_BindGPUFragmentStorageBuffers(activeRenderPass, 0, &allMaterialsBuffer.buffer, 1);
 
-		// Always bind something — dummy buffer when empty
-		//TODO we should just have a dummy light in the buffers instead
-		if (lightBatch.numDirectional > 0) { 
-			SDL_BindGPUFragmentStorageBuffers(activeRenderPass, 1, &lightBatch.directionalBuffer.buffer, 1);
-		}
-		else {
-			SDL_BindGPUFragmentStorageBuffers(activeRenderPass, 1, &lightBatch.dummyBufferDir.buffer, 1);
-
-		}
-
-		if (lightBatch.numPoint > 0) { 
-			SDL_BindGPUFragmentStorageBuffers(activeRenderPass, 2, &lightBatch.pointBuffer.buffer, 1);
-		}
-		else {
-			SDL_BindGPUFragmentStorageBuffers(activeRenderPass, 2, &lightBatch.dummyBufferPoint.buffer, 1);
-		}
+	
+		SDL_BindGPUFragmentStorageBuffers(activeRenderPass, 1, &lightBatch.directionalBuffer.buffer, 1);
+		SDL_BindGPUFragmentStorageBuffers(activeRenderPass, 2, &lightBatch.pointBuffer.buffer, 1);
 
 		//TODO rest of the lights
+
 
 		for (const PipelineBatch& batch : pipelineBatches) {
 
@@ -989,7 +925,7 @@ struct Renderer {
 
 			SDL_DrawGPUIndexedPrimitivesIndirect(
 				activeRenderPass,
-				drawCommandBuffer.buffer,
+				drawCommandsBuffer.buffer,
 				batch.firstDrawCommand * sizeof(SDL_GPUIndexedIndirectDrawCommand), // byte offset
 				batch.drawCommandCount);
 		}

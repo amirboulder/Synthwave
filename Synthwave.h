@@ -52,6 +52,7 @@ import GraphicsComponents;
 import Texture;
 import Material;
 import RenderUtil;
+import GrowableBuffer;
 
 import AiSystems;
 

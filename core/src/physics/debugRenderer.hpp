@@ -45,7 +45,6 @@ public:
 	SDL_GPUGraphicsPipeline* pipelineMain{ nullptr };
 	SDL_GPUGraphicsPipeline* pipelineLine{ nullptr };
 
-	SDL_GPUBuffer* lineVertexBuffer{ nullptr };
 	uint32_t lineVertexCount{};
 
 	SDL_GPURenderPass* renderPass{ nullptr };
@@ -58,6 +57,9 @@ public:
 	vector<JPH::Ref<BatchImpl>> batches{};
 	vector<glm::mat4> modelMatrices{};
 	vector<LineVertex> lines{};
+
+
+	GrowableGPUBuffer lineBuffer{"PhysicsLines", SDL_GPU_BUFFERUSAGE_VERTEX};
 
 	fisiksDebugRenderer(flecs::world& ecs)
 		: ecs(ecs)
@@ -194,22 +196,12 @@ public:
 			return true;
 		}
 
-		// Release old buffer if it exists
-		if (lineVertexBuffer) {
-			SDL_ReleaseGPUBuffer(renderContext.device, lineVertexBuffer);
-			lineVertexBuffer = nullptr;
+		if (!lineBuffer.uploadToGPU(renderContext.device, lines.data(), lines.size() * sizeof(LineVertex))) {
+
+			lineVertexCount = 0;
+			return false;
 		}
 
-
-		RenderUtil::uploadBufferData(
-			renderContext.device,
-			lineVertexBuffer,
-			lines.data(),
-			lines.size() * sizeof(LineVertex),
-			SDL_GPU_BUFFERUSAGE_VERTEX
-		);
-
-		
 		lineVertexCount = lines.size();
 
 		lines.clear();
@@ -298,7 +290,7 @@ public:
 			SDL_BindGPUGraphicsPipeline(renderPass, pipelineLine);
 
 			SDL_GPUBufferBinding vertexBufferBinding = {};
-			vertexBufferBinding.buffer = lineVertexBuffer;
+			vertexBufferBinding.buffer = lineBuffer.buffer;
 			vertexBufferBinding.offset = 0;
 			SDL_BindGPUVertexBuffers(renderPass, 0, &vertexBufferBinding, 1);
 
